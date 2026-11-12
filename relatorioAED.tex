@@ -1,0 +1,84 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{hyperref}
+
+\linespread{1.5}
+\setlength{\parskip}{1em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+
+\title{\textbf{Relatório do Projeto Prático: Motor Gráfico Vetorial 2D}\\
+\large Algoritmos e Estruturas de Dados 2026/2027}
+\author{Sérgio Valente (135021) -- Iury Figueredo (132655)}
+\date{Universidade de Aveiro --- DETI}
+
+\begin{document}
+\maketitle
+
+\section{Introdução e Resumo da Arquitetura}
+O presente trabalho teve como objetivo o desenvolvimento de um motor de renderização de cenas vetoriais 2D em linguagem C, estruturado rigorosamente através de Tipos Abstratos de Dados (TADs).
+
+\begin{itemize}
+    \item \textbf{TAD Primitive:} A representação geométrica base foi implementada utilizando uma União Etiquetada (\textit{Tagged Union}) na estrutura \texttt{\_Primitive}, suportando de forma heterogénea quatro primitivas: Círculos (\texttt{PRIM\_CIRCLE}), Retângulos (\texttt{PRIM\_RECTANGLE}), Segmentos de Reta (\texttt{PRIM\_SEGMENT}) e Polígonos fechados (\texttt{PRIM\_POLYGON}). Para os polígonos, implementou-se um array dinâmico de vértices com gestão de capacidade baseada em fator de duplicação através de \texttt{realloc}. A destruição segura (\texttt{primitive\_destroy}) garante a ausência total de fugas de memória (\textit{memory leaks}), validada pelo Valgrind.
+    \item \textbf{TAD VectorScene:} Gere uma coleção dinâmica de ponteiros para primitivas (\texttt{Primitive}), as dimensões do canvas e a cor de fundo, implementando a ordenação por camadas ($z\_index$), seleção espacial otimizada e rasterização com \textit{Alpha Blending}.
+\end{itemize}
+
+\section{Análise dos Algoritmos de Ordenação por Profundidade}
+Para aplicar o \textit{Algoritmo do Pintor}, o motor suporta Insertion Sort ($O(N^2)$) e Merge Sort ($O(N \log N)$). A tabela seguinte sintetiza o desempenho empírico variando $N$ entre 100 e 100.000 primitivas:
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{llrrr}
+\toprule
+$N$ (Objetos) & Algoritmo & Tempo (ms) & Comparações & Trocas/Moves \\
+\midrule
+100 & Insertion Sort & 0.01 & 2.350 & 2.259 \\
+100 & Merge Sort & 0.01 & 540 & 1.344 \\
+1.000 & Insertion Sort & 0.73 & 260.928 & 259.937 \\
+1.000 & Merge Sort & 0.15 & 8.689 & 19.952 \\
+10.000 & Insertion Sort & 63.65 & 25.121.646 & 25.111.655 \\
+10.000 & Merge Sort & 2.44 & 120.477 & 267.232 \\
+100.000 & Insertion Sort & 24.413.68 & 2.501.647.390 & 2.501.547.399 \\
+100.000 & Merge Sort & 20.24 & 1.536.640 & 3.337.856 \\
+\bottomrule
+\end{tabular}
+\caption{Desempenho comparativo entre Insertion Sort e Merge Sort.}
+\label{tab:sorting}
+\end{table}
+
+\subsection{Discussão Teórica vs. Empírica}
+Os resultados práticos demonstram que o Insertion Sort escala quadraticamente (tornando-se incomportável para volumes elevados, com cerca de 24 segundos para 100.000 elementos), enquanto o Merge Sort mantém uma eficiência notável (concluindo a mesma tarefa em cerca de 0.02 segundos), validando a teoria de complexidade.
+
+\section{Análise das Estratégias de Picking (Seleção Espacial)}
+A identificação da primitiva visível num ponto $(x, y)$ foi estudada comparando a abordagem direta com a otimizada em duas fases baseada em AABB (\textit{Axis-Aligned Bounding Boxes}):
+\begin{enumerate}
+    \item \textbf{Broad-phase:} Teste preliminar rápido com a AABB (\texttt{aabb\_tests}).
+    \item \textbf{Narrow-phase:} Teste geométrico exato apenas para os objetos candidatos (\texttt{exact\_tests}).
+\end{enumerate}
+
+Simulando $M = 1.000$ operações de clique numa cena com $N = 50.000$ primitivas:
+\begin{itemize}
+    \item \textbf{Abordagem Direta:} 0 testes AABB | \textbf{245.304 testes exatos} | Tempo: 1.84 ms
+    \item \textbf{Abordagem Otimizada (AABB):} 245.304 testes AABB | \textbf{1.300 testes exatos} | Tempo: 2.90 ms
+\end{itemize}
+A estratégia otimizada reduziu os testes geométricos exatos em mais de 99\%, provando a mais-valia da filtragem hierárquica.
+
+\section{Composição Artística}
+A composição artística original desenvolvida pelo grupo encontra-se descrita no ficheiro \texttt{art\_group\_135021\_132655.vsc} e renderizada no ficheiro PPM respetivo. A cena explora diferentes níveis de profundidade ($z\_index$) e valores de opacidade ($\alpha$) para garantir sobreposições corretas com \textit{Alpha Blending}.
+\begin{figure}[htbp]
+     \centering
+     \includegraphics[width=0.75\textwidth]{art_group_135021_132655.png}
+     \caption{Composição artística gerada pelo motor vetorial.}
+     \label{fig:arte}
+   \end{figure}
+
+\section{Conclusão}
+O desenvolvimento deste projeto permitiu consolidar os conhecimentos sobre estruturas de dados dinâmicas, gestão manual de memória em C e análise de complexidade. A implementação bem-sucedida dos TADs, validada sem fugas de memória pelo Valgrind, demonstrou a robustez da arquitetura implementada.
+
+\end{document}
