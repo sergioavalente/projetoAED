@@ -8,12 +8,12 @@
 \usepackage{graphicx}
 \usepackage{hyperref}
 
-\linespread{1.5}
-\setlength{\parskip}{1em}
-\setlength{\parindent}{0pt}
-\setlength{\emergencystretch}{3em}
+\linespread{1.15} 
+\setlength{\parskip}{1em} 
+\setlength{\parindent}{0pt} 
+\setlength{\emergencystretch}{2em}
 
-\title{\textbf{Relatório do Projeto Prático: Motor Gráfico Vetorial 2D}\\
+\title{\textbf{Relatório do Projeto Prático: Motor Gráfico Vetorial 2D}\\[1em]
 \large Algoritmos e Estruturas de Dados 2026/2027}
 \author{Sérgio Valente (135021) -- Iury Figueredo (132655)}
 \date{Universidade de Aveiro --- DETI}
@@ -22,11 +22,11 @@
 \maketitle
 
 \section{Introdução e Resumo da Arquitetura}
-O presente trabalho teve como objetivo o desenvolvimento de um motor de renderização de cenas vetoriais 2D em linguagem C, estruturado rigorosamente através de Tipos Abstratos de Dados (TADs).
+O presente trabalho incidiu sobre o desenvolvimento de um motor de renderização de cenas vetoriais em 2D em linguagem C, suportado por uma arquitetura rigorosa baseada em Tipos Abstratos de Dados (TADs). O objetivo central foi garantir a robustez na gestão de memória e a eficiência algorítmica no processamento espacial.
 
 \begin{itemize}
-    \item \textbf{TAD Primitive:} A representação geométrica base foi implementada utilizando uma União Etiquetada (\textit{Tagged Union}) na estrutura \texttt{\_Primitive}, suportando de forma heterogénea quatro primitivas: Círculos (\texttt{PRIM\_CIRCLE}), Retângulos (\texttt{PRIM\_RECTANGLE}), Segmentos de Reta (\texttt{PRIM\_SEGMENT}) e Polígonos fechados (\texttt{PRIM\_POLYGON}). Para os polígonos, implementou-se um array dinâmico de vértices com gestão de capacidade baseada em fator de duplicação através de \texttt{realloc}. A destruição segura (\texttt{primitive\_destroy}) garante a ausência total de fugas de memória (\textit{memory leaks}), validada pelo Valgrind.
-    \item \textbf{TAD VectorScene:} Gere uma coleção dinâmica de ponteiros para primitivas (\texttt{Primitive}), as dimensões do canvas e a cor de fundo, implementando a ordenação por camadas ($z\_index$), seleção espacial otimizada e rasterização com \textit{Alpha Blending}.
+    \item \textbf{TAD Primitive:} A representação geométrica foi estruturada utilizando uma \textit{Tagged Union} (\texttt{Primitive}), que unifica de forma eficiente quatro primitivas: Círculos (\texttt{PRIM\_CIRCLE}), Retângulos (\texttt{PRIM\_RECTANGLE}), Segmentos de Reta (\texttt{PRIM\_SEGMENT}) e Polígonos fechados (\texttt{PRIM\_POLYGON}). A estrutura de polígonos foi implementada através de um \textit{array} dinâmico de vértices, gerido por um algoritmo de fator de duplicação (\texttt{realloc}), minimizando realocações constantes. O ciclo de vida dos objetos é gerido pela função \texttt{primitive\_destroy}, assegurando a ausência de \textit{memory leaks}, conforme verificado rigorosamente através do Valgrind. 
+    \item \textbf{TAD VectorScene:} Responsável por orquestrar a cena, esta estrutura gere um vetor dinâmico de ponteiros para \texttt{Primitive}, as dimensões globais do \textit{canvas} e a cor de fundo. Implementa ainda os subsistemas de ordenação por camadas ($z\_index$), seleção espacial otimizada e um módulo de rasterização com suporte a transparências (\textit{Alpha Blending}).
 \end{itemize}
 
 \section{Análise dos Algoritmos de Ordenação por Profundidade}
