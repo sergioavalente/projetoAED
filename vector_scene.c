@@ -7,9 +7,9 @@
  */
 
 /**
- * STUDENT NAME: Sérgio Valente
+ * STUDENT NAME: Sérgio André de Sousa Valente
  * STUDENT NUMBER: 135021
- * STUDENT NAME: Iury Figueredo
+ * STUDENT NAME: Iury da Costa Figueredo
  * STUDENT NUMBER: 132655
  */
 
@@ -193,10 +193,17 @@ int vector_scene_add_primitive(VectorScene* scene, Primitive* p) {
    * client).
    */
 
-  
+
+  // Explicit IDs must be unique, because lookups return the first match.
+  if (primitive_get_id(p) >= 0 &&
+      vector_scene_get_primitive_by_id(scene, primitive_get_id(p)) != NULL) {
+    return -1;
+  }
+
   if (scene->count >= scene->capacity) {
     size_t new_cap = scene->capacity * 2;
-    Primitive** new_prims = realloc(scene->primitives, new_cap * sizeof(Primitive*));
+    Primitive** new_prims =
+        realloc(scene->primitives, new_cap * sizeof(Primitive*));
     if (!new_prims) {
       return -1;
     }
@@ -279,7 +286,7 @@ bool vector_scene_set_z_index(VectorScene* scene, int id, int new_z_index) {
   p->z_index = new_z_index;
   return true;
 }
-  
+
 
 // ============================================================================
 // SPATIAL SELECTION AND SORTING (STUDENTS MUST COMPLETE & ANALYZE)
@@ -323,6 +330,7 @@ if (count < 2) return;
       }
     }
     arr[j + 1] = key;
+    if (stats) stats->swaps++;
   }
 }
 /**
@@ -358,17 +366,14 @@ static void merge_by_z(Primitive** arr, Primitive** temp_arr, size_t left,
     } else {
       temp_arr[k++] = arr[j++];
     }
-    if (stats) stats->swaps++;
   }
 
   while (i <= mid) {
     temp_arr[k++] = arr[i++];
-    if (stats) stats->swaps++;
   }
 
   while (j <= right) {
     temp_arr[k++] = arr[j++];
-    if (stats) stats->swaps++;
   }
 
   for (size_t m = left; m <= right; m++) {
@@ -436,7 +441,7 @@ void vector_scene_sort_by_z(VectorScene* scene, bool use_fast_sort,
 
 Primitive* vector_scene_pick_top_primitive(const VectorScene* scene, Point pt,
                                            bool is_opt, PickStats* stats) {
-  
+
   if (stats) {
     stats->aabb_tests = 0;
     stats->exact_tests = 0;
@@ -518,18 +523,25 @@ bool vector_scene_render(const VectorScene* scene,
     pixel_buffer[i * 3 + 2] = bg.b;
   }
 
-  Primitive** sorted_prims = malloc(scene->count * sizeof(Primitive*));
+  // malloc(0) may return NULL, so always request at least one slot.
+  size_t alloc_count = (scene->count > 0) ? scene->count : 1;
+  Primitive** sorted_prims = malloc(alloc_count * sizeof(Primitive*));
   if (!sorted_prims) {
     free(pixel_buffer);
     return false;
   }
-  memcpy(sorted_prims, scene->primitives, scene->count * sizeof(Primitive*));
+  if (scene->count > 0) {
+    memcpy(sorted_prims, scene->primitives, scene->count * sizeof(Primitive*));
+  }
 
-  Primitive** temp_arr = malloc(scene->count * sizeof(Primitive*));
-  if (temp_arr) {
-    if (scene->count > 1) {
-      merge_sort_by_z(sorted_prims, temp_arr, 0, scene->count - 1, NULL);
+  if (scene->count > 1) {
+    Primitive** temp_arr = malloc(scene->count * sizeof(Primitive*));
+    if (!temp_arr) {
+      free(sorted_prims);
+      free(pixel_buffer);
+      return false;
     }
+    merge_sort_by_z(sorted_prims, temp_arr, 0, scene->count - 1, NULL);
     free(temp_arr);
   }
 
@@ -540,6 +552,7 @@ bool vector_scene_render(const VectorScene* scene,
     primitive_update_aabb(p);
     BoundingBox box = primitive_get_aabb(p);
 
+    // Clip the pixel window to the AABB and to the canvas.
     int min_x = (int)floor(box.min.x);
     int max_x = (int)ceil(box.max.x);
     int min_y = (int)floor(box.min.y);
@@ -562,9 +575,13 @@ bool vector_scene_render(const VectorScene* scene,
           uint8_t g_old = pixel_buffer[idx + 1];
           uint8_t b_old = pixel_buffer[idx + 2];
 
-          pixel_buffer[idx + 0] = (uint8_t)(alpha * color.r + (1.0 - alpha) * r_old + 0.5);
-          pixel_buffer[idx + 1] = (uint8_t)(alpha * color.g + (1.0 - alpha) * g_old + 0.5);
-          pixel_buffer[idx + 2] = (uint8_t)(alpha * color.b + (1.0 - alpha) * b_old + 0.5);
+          // C_final = alpha * C_new + (1 - alpha) * C_background, per channel.
+          pixel_buffer[idx + 0] =
+              (uint8_t)(alpha * color.r + (1.0 - alpha) * r_old + 0.5);
+          pixel_buffer[idx + 1] =
+              (uint8_t)(alpha * color.g + (1.0 - alpha) * g_old + 0.5);
+          pixel_buffer[idx + 2] =
+              (uint8_t)(alpha * color.b + (1.0 - alpha) * b_old + 0.5);
         }
       }
     }
@@ -652,7 +669,7 @@ VectorScene* vector_scene_load_text(const char* filename) {
     return NULL;
   }
 
-  char line[1024];
+  char line[65536];
   VectorScene* scene = NULL;
 
   while (fgets(line, sizeof(line), file)) {
@@ -720,8 +737,9 @@ VectorScene* vector_scene_load_text(const char* filename) {
           Color color = {(uint8_t)r, (uint8_t)g, (uint8_t)b};
           Primitive* p = primitive_create_polygon(id, color, alpha, z_index);
           if (p) {
+            // Skip the tag and the 7 header fields: POLY id z r g b alpha n.
             char* ptr = line;
-            for (int k = 0; k < 7; k++) {
+            for (int k = 0; k < 8; k++) {
               while (*ptr && *ptr != ' ' && *ptr != '\t') {
                 ptr++;
               }

@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <math.h>
 #include "vector_scene.h"
 #include "primitive.h"
 
@@ -61,61 +62,99 @@ void benchmark_ordenacao() {
     }
 }
 
-void benchmark_picking() {
-    int n = 50000; // Cena pesada com 50 mil primitivas
-    int m = 1000;  // 1000 simulacoes de cliques
-    
-    printf("\n--- BENCHMARK DE SELECAO ESPACIAL (PICKING) ---\n");
-    printf("Cena com %d primitivas | Testando %d cliques aleatorios\n", n, m);
-    printf("%-22s | %-15s | %-15s | %-12s\n", "Estrategia", "Testes AABB", "Testes Exatos", "Tempo (ms)");
-    printf("-----------------------------------------------------------------------\n");
-
-    VectorScene* scene = vector_scene_create(800, 600, (Color){0,0,0});
-    srand(42);
-    popular_cena(scene, n);
-    vector_scene_sort_by_z(scene, true, NULL); // Necessário ordenar antes para o Painter's algorithm
-    
-    // Gerar coordenadas de pontos de teste
-    Point* pontos = malloc(m * sizeof(Point));
-    for (int i = 0; i < m; i++) {
-        pontos[i] = (Point){(double)(rand() % 800), (double)(rand() % 600)};
+void popular_poligonos(VectorScene* scene, int n) {
+    for (int i = 0; i < n; i++) {
+        double cx = (double)(rand() % 800), cy = (double)(rand() % 600);
+        Color c = {rand() % 256, rand() % 256, rand() % 256};
+        Primitive* p = primitive_create_polygon(-1, c, 1.0, rand() % (n * 10));
+        for (int k = 0; k < 20; k++) {
+            double ang = 2.0 * 3.14159265358979 * k / 20.0;
+            double r = 10.0 + (rand() % 20);
+            polygon_add_vertex(p, (Point){cx + r * cos(ang), cy + r * sin(ang)});
+        }
+        vector_scene_add_primitive(scene, p);
     }
-    
-    // ==========================================
-    // Teste Direto (is_opt = false)
-    // ==========================================
-    PickStats stats_direto;
-    unsigned long total_exact_direto = 0;
+}
+
+void popular_circulos_esquerda(VectorScene* scene, int n) {
+    for (int i = 0; i < n; i++) {
+        Point center = {(double)(rand() % 400), (double)(rand() % 600)};
+        Color c = {rand() % 256, rand() % 256, rand() % 256};
+        Primitive* p = primitive_create_circle(-1, center, 15.0 + (rand() % 20), c, 1.0, rand() % (n * 10));
+        vector_scene_add_primitive(scene, p);
+    }
+}
+
+void imprimir_picking(const char* cenario, int n, int m, VectorScene* scene, Point* pontos) {
+    PickStats stats_direto = {0, 0};
     clock_t start_direto = clock();
     for (int i = 0; i < m; i++) {
-        vector_scene_pick_top_primitive(scene, pontos[i], false, &stats_direto);
-        total_exact_direto += stats_direto.exact_tests;
+        PickStats s = {0, 0};
+        vector_scene_pick_top_primitive(scene, pontos[i], false, &s);
+        stats_direto.exact_tests += s.exact_tests;
     }
     clock_t end_direto = clock();
     double time_direto = ((double)(end_direto - start_direto)) / CLOCKS_PER_SEC * 1000.0;
-    
-    printf("%-22s | %-15d | %-15lu | %-12.2f\n", "Direta (Sem AABB)", 0, total_exact_direto, time_direto);
-    
-    // ==========================================
-    // Teste Otimizado (is_opt = true)
-    // ==========================================
-    PickStats stats_opt;
-    unsigned long total_aabb_opt = 0;
-    unsigned long total_exact_opt = 0;
+
+    PickStats stats_opt = {0, 0};
     clock_t start_opt = clock();
     for (int i = 0; i < m; i++) {
-        vector_scene_pick_top_primitive(scene, pontos[i], true, &stats_opt);
-        total_aabb_opt += stats_opt.aabb_tests;
-        total_exact_opt += stats_opt.exact_tests;
+        PickStats s = {0, 0};
+        vector_scene_pick_top_primitive(scene, pontos[i], true, &s);
+        stats_opt.aabb_tests += s.aabb_tests;
+        stats_opt.exact_tests += s.exact_tests;
     }
     clock_t end_opt = clock();
     double time_opt = ((double)(end_opt - start_opt)) / CLOCKS_PER_SEC * 1000.0;
-    
-    printf("%-22s | %-15lu | %-15lu | %-12.2f\n", "Otimizada (Com AABB)", total_aabb_opt, total_exact_opt, time_opt);
-    printf("-----------------------------------------------------------------------\n");
 
-    free(pontos);
-    vector_scene_destroy(scene);
+    printf("%-12s | %-7d | %-7d | %-14lu | %-14lu | %-14lu | %-14lu | %-9.2f | %-9.2f\n",
+           cenario, n, m, stats_direto.exact_tests, stats_opt.aabb_tests,
+           stats_opt.exact_tests, stats_direto.exact_tests, time_direto, time_opt);
+}
+
+void benchmark_picking() {
+    int tamanhos_n[] = {1000, 10000, 50000};
+    int m = 1000;
+
+    printf("\n--- BENCHMARK DE SELECAO ESPACIAL (PICKING) ---\n");
+    printf("%-12s | %-7s | %-7s | %-14s | %-14s | %-14s | %-14s | %-9s | %-9s\n",
+           "Cenario", "N", "M", "Exatos(dir)", "AABB(otim)", "Exatos(otim)", "Exatos(dir)", "t dir ms", "t otim ms");
+    printf("---------------------------------------------------------------------------------------------------------------\n");
+
+    for (int a = 0; a < 3; a++) {
+        int n = tamanhos_n[a];
+
+        /* Cenario 1: circulos espalhados pelo canvas; cliques aleatorios */
+        VectorScene* s1 = vector_scene_create(800, 600, (Color){0,0,0});
+        srand(42);
+        popular_cena(s1, n);
+        vector_scene_sort_by_z(s1, true, NULL);
+        Point* p1 = malloc(m * sizeof(Point));
+        for (int i = 0; i < m; i++) p1[i] = (Point){(double)(rand() % 800), (double)(rand() % 600)};
+        imprimir_picking("Circulos", n, m, s1, p1);
+        free(p1); vector_scene_destroy(s1);
+
+        /* Cenario 2: cliques fora de todas as formas (pior caso, zero acertos) */
+        VectorScene* s2 = vector_scene_create(800, 600, (Color){0,0,0});
+        srand(42);
+        popular_circulos_esquerda(s2, n);
+        vector_scene_sort_by_z(s2, true, NULL);
+        Point* p2 = malloc(m * sizeof(Point));
+        for (int i = 0; i < m; i++) p2[i] = (Point){(double)(500 + rand() % 300), (double)(rand() % 600)};
+        imprimir_picking("Fora", n, m, s2, p2);
+        free(p2); vector_scene_destroy(s2);
+
+        /* Cenario 3: poligonos de 20 vertices (teste exato caro); cliques aleatorios */
+        VectorScene* s3 = vector_scene_create(800, 600, (Color){0,0,0});
+        srand(42);
+        popular_poligonos(s3, n);
+        vector_scene_sort_by_z(s3, true, NULL);
+        Point* p3 = malloc(m * sizeof(Point));
+        for (int i = 0; i < m; i++) p3[i] = (Point){(double)(rand() % 800), (double)(rand() % 600)};
+        imprimir_picking("Poligonos20", n, m, s3, p3);
+        free(p3); vector_scene_destroy(s3);
+        printf("---------------------------------------------------------------------------------------------------------------\n");
+    }
 }
 
 int main() {

@@ -9,7 +9,7 @@
 /**
  * STUDENT NAME: Sérgio André de Sousa Valente
  * STUDENT NUMBER: 135021
- * STUDENT NAME: Iury Figueredo
+ * STUDENT NAME: Iury da Costa Figueredo
  * STUDENT NUMBER: 132655
  */
 
@@ -21,6 +21,8 @@
 #include <stdlib.h>
 
 #include "primitive_internal.h"
+
+#define SEGMENT_CONTAINS_TOLERANCE 1.0
 
 // ============================================================================
 // HELPER GEOMETRIC MATH FUNCTIONS (PROVIDED)
@@ -220,7 +222,7 @@ Primitive* primitive_create_rectangle(int id, Point top_left, double width,
   primitive_update_aabb(p);
 
   return p;
- 
+
 }
 
 Primitive* primitive_create_segment(int id, Point p1, Point p2, Color color,
@@ -288,9 +290,7 @@ void primitive_destroy(Primitive* p) {
 bool polygon_add_vertex(Primitive* p, Point pt) {
   /* TODO: Student Implementation
    */
-  if (p == NULL || p->type != PRIM_POLYGON) {
-    return false;
-  }
+  assert(p != NULL && p->type == PRIM_POLYGON);
 
   PolygonGeom* poly = &p->geom.polygon;
 
@@ -322,6 +322,7 @@ bool polygon_remove_vertex(Primitive* p, size_t index) {
     return false;
   }
 
+  // Shift the following vertices one position to the left to fill the gap.
   for (size_t i = index; i < poly->num_vertices - 1; i++) {
     poly->vertices[i] = poly->vertices[i + 1];
   }
@@ -448,7 +449,7 @@ void primitive_translate(Primitive* p, double dx, double dy) {
   }
 
   p->is_aabb_dirty = true;
-  
+
 }
 
 void primitive_scale(Primitive* p, double factor) {
@@ -525,8 +526,10 @@ bool primitive_contains_point(const Primitive* p, Point pt) {
     case PRIM_SEGMENT:
       /* TODO: Does segment contain point?
        */
+      // A segment has zero area, so the test uses a small tolerance band.
       return math_segment_contains_point(p->geom.segment.p1,
-                                         p->geom.segment.p2, 1.0, pt);
+                                         p->geom.segment.p2,
+                                         SEGMENT_CONTAINS_TOLERANCE, pt);
 
     case PRIM_POLYGON:
       /* TODO: Does polygon contain point?
